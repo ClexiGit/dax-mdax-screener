@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+.venv/
+
+# Wöchentlich gespeicherte Daten und Berichte bleiben lokal
+daten/
+berichte/

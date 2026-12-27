@@ -1,0 +1,81 @@
+ticker,name,index,branche
+BMW.DE,BMW,DAX,Auto
+MBG.DE,Mercedes-Benz,DAX,Auto
+VOW3.DE,Volkswagen,DAX,Auto
+P911.DE,Porsche AG,MDAX,Auto
+DTG.DE,Daimler Truck,DAX,Auto
+8TRA.DE,Traton,MDAX,Auto
+CON.DE,Continental,DAX,Auto
+AMV0.DE,Aumovio,MDAX,Auto
+HLE.DE,Hella,MDAX,Auto
+SHA0.DE,Schaeffler,MDAX,Auto
+SIE.DE,Siemens,DAX,Maschinenbau & Industrie
+ENR.DE,Siemens Energy,DAX,Maschinenbau & Industrie
+G1A.DE,GEA Group,DAX,Maschinenbau & Industrie
+KGX.DE,Kion,MDAX,Maschinenbau & Industrie
+KBX.DE,Knorr-Bremse,MDAX,Maschinenbau & Industrie
+KRN.DE,Krones,MDAX,Maschinenbau & Industrie
+RAA.DE,Rational,MDAX,Maschinenbau & Industrie
+DEZ.DE,Deutz,MDAX,Maschinenbau & Industrie
+NDX1.DE,Nordex,MDAX,Maschinenbau & Industrie
+AIR.DE,Airbus,DAX,Luftfahrt & Rüstung
+MTX.DE,MTU Aero Engines,DAX,Luftfahrt & Rüstung
+RHM.DE,Rheinmetall,DAX,Luftfahrt & Rüstung
+HAG.DE,Hensoldt,MDAX,Luftfahrt & Rüstung
+R3NK.DE,Renk,MDAX,Luftfahrt & Rüstung
+TKMS.DE,TKMS,MDAX,Luftfahrt & Rüstung
+HEI.DE,Heidelberg Materials,DAX,"Bau, Metalle & Recycling"
+HOT.DE,Hochtief,DAX,"Bau, Metalle & Recycling"
+GBF.DE,Bilfinger,MDAX,"Bau, Metalle & Recycling"
+NDA.DE,Aurubis,MDAX,"Bau, Metalle & Recycling"
+SZG.DE,Salzgitter,MDAX,"Bau, Metalle & Recycling"
+TKA.DE,Thyssenkrupp,MDAX,"Bau, Metalle & Recycling"
+BFSA.DE,Befesa,MDAX,"Bau, Metalle & Recycling"
+BAS.DE,BASF,DAX,Chemie
+BNR.DE,Brenntag,DAX,Chemie
+SY1.DE,Symrise,DAX,Chemie
+EVK.DE,Evonik,MDAX,Chemie
+LXS.DE,Lanxess,MDAX,Chemie
+WCH.DE,Wacker Chemie,MDAX,Chemie
+FPE3.DE,Fuchs,MDAX,Chemie
+SDF.DE,K+S,MDAX,Chemie
+BAYN.DE,Bayer,DAX,Gesundheit
+MRK.DE,Merck,DAX,Gesundheit
+FRE.DE,Fresenius,DAX,Gesundheit
+FME.DE,Fresenius Medical Care,DAX,Gesundheit
+SHL.DE,Siemens Healthineers,DAX,Gesundheit
+QIA.DE,Qiagen,DAX,Gesundheit
+SRT3.DE,Sartorius,MDAX,Gesundheit
+IFX.DE,Infineon,DAX,Halbleiter & Technik
+AIXA.DE,Aixtron,MDAX,Halbleiter & Technik
+ELG.DE,Elmos Semiconductor,MDAX,Halbleiter & Technik
+WAF.DE,Siltronic,MDAX,Halbleiter & Technik
+JEN.DE,Jenoptik,MDAX,Halbleiter & Technik
+SAP.DE,SAP,DAX,Software & IT
+NEM.DE,Nemetschek,MDAX,Software & IT
+BC8.DE,Bechtle,MDAX,Software & IT
+IOS.DE,Ionos,MDAX,Software & IT
+EOAN.DE,E.ON,DAX,Versorger & Telekom
+RWE.DE,RWE,DAX,Versorger & Telekom
+DTE.DE,Deutsche Telekom,DAX,Versorger & Telekom
+FNTN.DE,Freenet,MDAX,Versorger & Telekom
+UTDI.DE,United Internet,MDAX,Versorger & Telekom
+G24.DE,Scout24,DAX,Medien & Plattformen
+RRTL.DE,RTL Group,MDAX,Medien & Plattformen
+SAX.DE,Ströer,MDAX,Medien & Plattformen
+EVD.DE,CTS Eventim,MDAX,Medien & Plattformen
+ADS.DE,Adidas,DAX,Konsum & Handel
+BEI.DE,Beiersdorf,DAX,Konsum & Handel
+HEN3.DE,Henkel,DAX,Konsum & Handel
+ZAL.DE,Zalando,DAX,Konsum & Handel
+PUM.DE,Puma,MDAX,Konsum & Handel
+DHER.DE,Delivery Hero,MDAX,Konsum & Handel
+AG1.DE,Auto1,MDAX,Konsum & Handel
+DHL.DE,DHL Group,DAX,Transport & Reise
+LHA.DE,Lufthansa,MDAX,Transport & Reise
+FRA.DE,Fraport,MDAX,Transport & Reise
+TUI1.DE,TUI,MDAX,Transport & Reise
+VNA.DE,Vonovia,DAX,Immobilien
+LEG.DE,LEG Immobilien,MDAX,Immobilien
+TEG.DE,TAG Immobilien,MDAX,Immobilien
+AT1.DE,Aroundtown,MDAX,Immobilien
