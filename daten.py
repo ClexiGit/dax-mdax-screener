@@ -6,112 +6,122 @@ import pandas as pd
 import yfinance as yf
 
 
-def wert(bericht, jahr, *namen):
-    """Erster vorhandener Wert aus einem Geschäftsbericht. Fehlt alles, ist das Ergebnis None."""
-    for name in namen:
-        if name in bericht.index and pd.notna(bericht.loc[name, jahr]):
-            return float(bericht.loc[name, jahr])
-    return None
+def lies_wert(tabelle, zeile, jahr):
+    """Liest eine Zahl aus einem Geschäftsbericht. Fehlt sie, kommt None zurück."""
+    if zeile not in tabelle.index:
+        return None
+    zahl = tabelle.loc[zeile, jahr]
+    if pd.isna(zahl):
+        return None
+    return float(zahl)
 
 
 def lies_jahr(guv, bilanz, jahr):
-    """Alle Zahlen eines Geschäftsjahrs, die wir brauchen."""
+    """Liest die Zahlen eines Geschäftsjahrs. Fehlt eine davon, kommt None zurück."""
+    ebit = lies_wert(guv, "Operating Income", jahr)
+    if ebit is None:
+        ebit = lies_wert(guv, "Total Operating Income As Reported", jahr)
+    abschreibungen = lies_wert(guv, "Reconciled Depreciation", jahr)
+    bilanzsumme = lies_wert(bilanz, "Total Assets", jahr)
+    kurzfristige_schulden = lies_wert(bilanz, "Current Liabilities", jahr)
+
+    if None in [ebit, abschreibungen, bilanzsumme, kurzfristige_schulden]:
+        return None
+
+    minderheiten = lies_wert(bilanz, "Minority Interest", jahr)
+    if minderheiten is None:
+        minderheiten = 0
+
     return {
-        "ebit": wert(guv, jahr, "Operating Income", "Total Operating Income As Reported"),
-        "abschreibungen": wert(guv, jahr, "Reconciled Depreciation"),
-        "bilanzsumme": wert(bilanz, jahr, "Total Assets"),
-        "kurzfristige_schulden": wert(bilanz, jahr, "Current Liabilities"),
+        "ebit": ebit,
+        "ebitda": ebit + abschreibungen,
+        "bilanzsumme": bilanzsumme,
+        "kurzfristige_schulden": kurzfristige_schulden,
+        "minderheiten": minderheiten,
     }
 
 
-def neuestes_volles_jahr(guv, bilanz):
-    """Yahoo zeigt neue Jahre oft zuerst nur teilweise. Wir nehmen das neueste vollständige."""
-    for jahr in guv.columns:
-        if jahr in bilanz.columns:
-            zahlen = lies_jahr(guv, bilanz, jahr)
-            if None not in zahlen.values():
-                return jahr, zahlen
+def finde_neuestes_jahr(guv, bilanz):
+    """Sucht das neueste Jahr mit vollständigen Zahlen. Neue Jahre sind bei Yahoo oft lückenhaft."""
+    for jahr in guv.columns:   # das neueste Jahr steht vorne
+        if jahr in bilanz.columns and lies_jahr(guv, bilanz, jahr) is not None:
+            return jahr
     raise ValueError("kein vollständiges Geschäftsjahr")
 
 
-def lies_umsaetze(guv, jahr):
-    """Umsätze ab dem gewählten Jahr rückwärts, höchstens vier (= drei Jahre Wachstum).
+def lies_umsaetze(guv, neuestes_jahr):
+    """Liest bis zu vier Jahresumsätze, der neueste steht vorne.
 
-    Yahoo führt den Umsatz in zwei Zeilen, und manchmal ist eine leer oder falsch
+    Yahoo hat zwei Zeilen für den Umsatz, und manchmal ist eine davon falsch
     (Schaeffler 2025: 23 Millionen statt 23 Milliarden). Deshalb zählt der größere Wert.
     """
-    zeilen = [name for name in ("Total Revenue", "Operating Revenue") if name in guv.index]
-    umsaetze = guv.loc[zeilen].max().loc[jahr:].iloc[:4]
-    if umsaetze.empty or umsaetze.isna().iloc[0]:
-        raise ValueError("Umsatz fehlt")
-    return [float(u) for u in umsaetze.dropna()]
+    umsaetze = []
+    for jahr in guv.columns:
+        if jahr > neuestes_jahr or len(umsaetze) == 4:
+            continue
+        gefunden = []
+        for zeile in ["Total Revenue", "Operating Revenue"]:
+            umsatz = lies_wert(guv, zeile, jahr)
+            if umsatz is not None:
+                gefunden.append(umsatz)
+        if len(gefunden) > 0:
+            umsaetze.append(max(gefunden))
+        elif jahr == neuestes_jahr:
+            raise ValueError("aktueller Umsatz fehlt")
+    return umsaetze
 
 
-def wechselkurs(von, nach):
-    """Wechselkurs zwischen zwei Währungen, zum Beispiel USD nach EUR."""
-    if von == nach:
-        return 1.0
-    return float(yf.Ticker(f"{von}{nach}=X").history(period="5d")["Close"].dropna().iloc[-1])
+def hole_letzten_kurs(ticker):
+    """Letzter Schlusskurs, zum Beispiel für den DAX oder einen Wechselkurs."""
+    kurse = yf.Ticker(ticker).history(period="5d")["Close"].dropna()
+    return float(kurse.iloc[-1])
 
 
 def hole_firma(ticker):
-    """Rohzahlen einer Firma, alle Beträge in Euro."""
+    """Holt alle Zahlen einer Firma in Euro."""
     aktie = yf.Ticker(ticker)
     info = aktie.info
-    guv = aktie.income_stmt          # Gewinn- und Verlustrechnung
+    guv = aktie.income_stmt        # Gewinn- und Verlustrechnung
     bilanz = aktie.balance_sheet
-    if guv.empty or bilanz.empty:
-        raise ValueError("keine Geschäftszahlen")
 
-    jahr, zahlen = neuestes_volles_jahr(guv, bilanz)
-    faktor = wechselkurs(info.get("financialCurrency", "EUR"), "EUR")
+    jahr = finde_neuestes_jahr(guv, bilanz)
+    zahlen = lies_jahr(guv, bilanz, jahr)
+    zahlen["umsaetze"] = lies_umsaetze(guv, jahr)
 
     # Schulden und Bargeld kommen aus der Übersicht, weil sie in der Bilanz
-    # bei manchen Firmen unvollständig sind (zum Beispiel E.ON und Fraport).
+    # bei manchen Firmen fehlen (zum Beispiel bei E.ON).
     if info.get("totalDebt") is None or info.get("totalCash") is None:
         raise ValueError("Schulden oder Bargeld fehlen")
+    zahlen["schulden"] = info["totalDebt"]
+    zahlen["bargeld"] = info["totalCash"]
 
-    preis = float(info["currentPrice"])
-    boersenwert = info.get("marketCap")
-    if boersenwert is None:
-        boersenwert = preis * float(bilanz.loc["Ordinary Shares Number"].dropna().iloc[0])
+    # Manche Firmen berichten in Dollar, zum Beispiel Qiagen.
+    waehrung = info.get("financialCurrency", "EUR")
+    if waehrung != "EUR":
+        wechselkurs = hole_letzten_kurs(waehrung + "EUR=X")
+        for name in zahlen:
+            if name == "umsaetze":
+                zahlen[name] = [umsatz * wechselkurs for umsatz in zahlen[name]]
+            else:
+                zahlen[name] = zahlen[name] * wechselkurs
 
-    return {
-        "kurs": preis,
-        "boersenwert": float(boersenwert),
-        "geschaeftsjahr": jahr.date().isoformat(),
-        "umsaetze": [u * faktor for u in lies_umsaetze(guv, jahr)],
-        "ebit": zahlen["ebit"] * faktor,
-        "ebitda": (zahlen["ebit"] + zahlen["abschreibungen"]) * faktor,
-        "bilanzsumme": zahlen["bilanzsumme"] * faktor,
-        "kurzfristige_schulden": zahlen["kurzfristige_schulden"] * faktor,
-        "schulden": info["totalDebt"] * faktor,
-        "bargeld": info["totalCash"] * faktor,
-        "minderheiten": (wert(bilanz, jahr, "Minority Interest") or 0.0) * faktor,
-    }
+    # Kurs und Börsenwert sind schon in Euro.
+    zahlen["kurs"] = info["currentPrice"]
+    zahlen["boersenwert"] = info.get("marketCap")
+    if zahlen["boersenwert"] is None:
+        anzahl_aktien = bilanz.loc["Ordinary Shares Number"].dropna().iloc[0]
+        zahlen["boersenwert"] = zahlen["kurs"] * float(anzahl_aktien)
 
-
-def hole_alle(firmen, pause=0.5):
-    """Lädt alle Firmen. Gibt die Rohdaten und eine Liste der Ausfälle zurück."""
-    ergebnisse, fehler = {}, {}
-    for ticker in firmen["ticker"]:
-        for versuch in range(3):
-            try:
-                ergebnisse[ticker] = hole_firma(ticker)
-                fehler.pop(ticker, None)
-                print("ok    ", ticker)
-                break
-            except yf.exceptions.YFRateLimitError:
-                fehler[ticker] = "Yahoo hat zu viele Anfragen gemeldet"
-                time.sleep(30 * (versuch + 1))
-            except Exception as problem:   # eine kaputte Firma soll den Lauf nicht stoppen
-                fehler[ticker] = str(problem)
-                print("fehlt ", ticker, "-", problem)
-                break
-        time.sleep(pause)
-    return ergebnisse, fehler
+    zahlen["geschaeftsjahr"] = str(jahr.date())
+    return zahlen
 
 
-def hole_dax():
-    """Aktueller Stand des DAX."""
-    return float(yf.Ticker("^GDAXI").history(period="5d")["Close"].dropna().iloc[-1])
+def hole_firma_mit_geduld(ticker):
+    """Wie hole_firma, wartet aber und versucht es noch einmal, wenn Yahoo überlastet ist."""
+    for wartezeit in [30, 60]:
+        try:
+            return hole_firma(ticker)
+        except yf.exceptions.YFRateLimitError:
+            print("Yahoo bremst, warte", wartezeit, "Sekunden")
+            time.sleep(wartezeit)
+    return hole_firma(ticker)
