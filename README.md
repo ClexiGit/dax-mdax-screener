@@ -1,39 +1,41 @@
 # Aktien-Screener für DAX und MDAX
 
-Welche deutschen Unternehmen sind gut geführt, solide finanziert und trotzdem fair bewertet? Dieser Screener bewertet
-jede Woche 80 Firmen aus DAX und MDAX nach fünf Kennzahlen, vergleicht jede Firma mit ihrer Branche und schickt die
-Rangliste mit allen Veränderungen zur Vorwoche per E-Mail.
+Welche deutschen Aktien laufen gerade gut und sind trotzdem fair bewertet? Dieser Screener wertet jede Woche 80 Firmen
+aus DAX und MDAX mit fünf Kennzahlen aus, erstellt eine Rangliste und schickt sie zusammen mit den Auffälligkeiten der
+Woche per E-Mail.
 
 ![Bericht vom 27.12.2026](beispiel/bericht.png)
 
-*Ausschnitt aus dem ersten echten Bericht vom 27.12.2026. Der ganze Bericht mit allen 80 Firmen liegt in
+*Ausschnitt aus dem Bericht vom 27.12.2026. Der ganze Bericht mit allen 80 Firmen liegt in
 [beispiel/bericht-komplett.png](beispiel/bericht-komplett.png). Quelle der Daten: Yahoo Finance.*
 
 ## Die fünf Kennzahlen
 
 | Kennzahl | Rechnung | Frage dahinter |
 |---|---|---|
-| Kapitalrendite (ROCE) | EBIT / (Bilanzsumme − kurzfristige Schulden) | Was verdient die Firma mit ihrem Kapital? |
-| EBIT-Marge | EBIT / Umsatz | Was bleibt von einem Euro Umsatz übrig? |
-| Umsatzwachstum | Durchschnitt pro Jahr, bis zu drei Jahre | Wächst die Firma? |
-| Verschuldung | (Schulden − Bargeld) / EBITDA, mindestens 0 | Wie schwer wiegen die Schulden? |
-| Bewertung (EV/EBIT) | (Börsenwert + Nettoschulden + Minderheiten) / EBIT | Wie teuer ist die Firma? |
+| Woche gegen DAX | Kursveränderung in sieben Tagen − Veränderung des DAX | Bewegt sich nur diese Aktie oder der ganze Markt? |
+| Abstand zum Jahreshoch | Kurs / höchster Schlusskurs der letzten zwölf Monate − 1 | Wie weit ist die Aktie von ihrem Hoch entfernt? |
+| Abstand zur 200-Tage-Linie | Kurs / Durchschnittskurs der letzten 200 Börsentage − 1 | Zeigt der längere Trend nach oben oder unten? |
+| Volumen | Handel der letzten fünf Börsentage / Durchschnitt des Jahres | Wird die Aktie ungewöhnlich viel gehandelt? |
+| Bewertung (EV/EBIT) | (Börsenwert + Schulden − Bargeld + Minderheiten) / EBIT | Wie teuer ist die Firma? |
 
-EBIT ist hier der operative Gewinn: vor Zinsen, Steuern und den meisten Einmaleffekten. EBITDA rechnet zusätzlich die Abschreibungen heraus.
+EBIT ist der operative Gewinn aus dem letzten Jahresabschluss, also vor Zinsen und Steuern.
 
 ## So entsteht die Note
 
-1. In jeder Kennzahl bekommt die beste Firma der Branche 100 Punkte und die schlechteste 0.
-2. Kapitalrendite, Marge und Wachstum ergeben zusammen die Qualität.
-3. Note = 50 % Qualität + 20 % Verschuldung + 30 % Bewertung.
+1. In jeder Kennzahl bekommt die beste Firma 100 Punkte und die schlechteste 0. Kurskennzahlen werden mit allen
+   80 Firmen verglichen, die Bewertung nur mit der eigenen Branche.
+2. Die Note ist der Durchschnitt aus Woche, Jahreshoch, 200-Tage-Linie und Bewertung. Alle vier zählen gleich viel.
+3. Das Volumen steht im Bericht, zählt aber nicht für die Note: Viel Handel kann eine gute oder eine schlechte
+   Nachricht bedeuten.
+
+Oben stehen damit Aktien, die gut laufen und trotzdem fair bewertet sind.
 
 ## Umgang mit fehlerhaften Daten
 
-Kostenlose Finanzdaten haben Lücken. Der Screener fängt die häufigsten Fälle ab:
-
-- Ein neues Geschäftsjahr zählt erst, wenn alle nötigen Zahlen da sind.
-- Umsätze stehen in zwei Quellzeilen. Fehlt eine oder ist sie offensichtlich zu klein, gilt die andere.
-- Margen oder Kapitalrenditen über 100 % werden aussortiert.
+- Fehlt der Gewinn des neuesten Jahres, zählt das letzte Jahr mit einer Angabe.
+- Firmen mit Verlust gelten nie als günstig, sondern bekommen bei der Bewertung die schlechteste Wertung.
+- Dividenden werden aus den Kursen herausgerechnet, damit eine Auszahlung nicht wie ein Kursverlust aussieht.
 - Fehlen Daten für mehr als 20 % der Firmen, bricht der Lauf ab, statt eine schiefe Rangliste zu verschicken.
 
 ## Ausprobieren
@@ -68,19 +70,12 @@ In GMX muss außerdem der [Zugriff per POP3 und IMAP](https://hilfe.gmx.net/pop-
 
 ## Grenzen
 
-- Banken, Versicherer und andere Finanzfirmen (Deutsche Börse, DWS, flatexDEGIRO) fehlen, weil Schulden und Margen
-  dort etwas anderes bedeuten. Die Porsche SE fehlt, weil sie nur Beteiligungen hält.
-- Bei Autoherstellern enthalten die Schulden auch das Leasing- und Kreditgeschäft. Sie wirken deshalb höher.
-- Einmaleffekte wie Abschreibungen auf Zukäufe zählen meist nicht mit. Delivery Hero sieht deshalb besser aus als im
-  Geschäftsbericht.
-- Hat eine Firma große Teile abgespalten oder verkauft (zum Beispiel Continental), wirkt ihr Umsatz geschrumpft.
-- Wird ein großer Kredit bald fällig, sinkt das langfristige Kapital und die Kapitalrendite wirkt zu hoch (Ionos).
-- Yahoo-Daten haben Lücken und Fehler. Der Screener nimmt nur vollständige Jahre und sortiert unmögliche Werte aus.
-  Vor einer Entscheidung immer mit dem Geschäftsbericht vergleichen.
-- Manche Branchengruppen sind mit vier Firmen klein. Ein Platz Unterschied macht dort viele Punkte aus.
-- Gewinn, Umsatz und Bilanz stammen aus dem letzten Jahresabschluss und sind bis zu einem guten Jahr alt. Schulden und
-  Bargeld sind der neueste Stand bei Yahoo und können sich deshalb auch unter dem Jahr ändern.
-- Der Vergleich mit dem DAX lässt bei den Top 10 Dividenden weg, der DAX enthält sie. Er ist also eher streng.
+- Die Rangliste sagt, welche Aktien gerade gut laufen und wie teuer sie sind. Ob eine Firma gut geführt ist, zeigt sie nicht.
+- Was gut gelaufen ist, muss nicht weiter gut laufen. Der Bericht misst deshalb mit, wie sich die Top 10 gegen den DAX schlagen.
+- Drei der vier Notenbausteine hängen am Kurs. Der Trend zählt also stärker als die Bewertung.
+- Bei Autoherstellern enthalten die Schulden auch das Leasing- und Kreditgeschäft. Ihre Bewertung wirkt deshalb höher.
+- Banken, Versicherer und andere Finanzfirmen (Deutsche Börse, DWS, flatexDEGIRO) fehlen, weil EV/EBIT dort nicht passt.
+  Die Porsche SE fehlt, weil sie nur Beteiligungen hält.
 - DAX und MDAX ändern sich mehrmals im Jahr. `firmen.csv` muss dann angepasst werden.
 
 Die Liste liefert Ideen zum Prüfen und ist keine Anlageberatung.

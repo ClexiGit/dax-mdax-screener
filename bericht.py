@@ -13,16 +13,20 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } small, .klein { color: #5
 """
 
 ERKLAERUNG = """
-<b>Note:</b> 0 bis 100, im Vergleich zur eigenen Branche. <b>Kapitalrendite:</b> Gewinn auf das eingesetzte Kapital.
-<b>Marge:</b> Gewinn je Euro Umsatz. <b>Wachstum:</b> Umsatz pro Jahr. <b>Verschuldung:</b> Schulden in Jahresgewinnen
-(EBITDA), 0 heißt: mehr Bargeld als Schulden. <b>Bewertung:</b> Preis der Firma in Jahresgewinnen (EBIT), niedrig heißt günstig.
-<b>Vorwoche:</b> derselbe Wert beim letzten Bericht. Ist er jetzt niedriger, ist die Firma günstiger geworden.
+<b>Note:</b> 0 bis 100, Durchschnitt aus Woche, Jahreshoch, 200-Tage-Linie und Bewertung.
+<b>Woche:</b> Kursveränderung in sieben Tagen minus Veränderung des DAX. <b>Jahreshoch:</b> Abstand zum höchsten
+Schlusskurs der letzten zwölf Monate. <b>200 Tage:</b> Abstand zum Durchschnittskurs der letzten 200 Börsentage.
+<b>Volumen:</b> 2,0 heißt doppelt so viel Handel wie im Jahresschnitt, zählt nicht für die Note.
+<b>Bewertung:</b> Preis der Firma in Jahresgewinnen (EV/EBIT), niedrig heißt günstig, wird mit der Branche verglichen.
 """
 
 
 def als_prozent(wert):
-    """0.123 wird zu '12,3 %'."""
-    return f"{wert * 100:.1f} %".replace(".", ",")
+    """0.123 wird zu '+12,3 %'."""
+    text = f"{wert * 100:+.1f} %".replace(".", ",")
+    if text in ["+0,0 %", "-0,0 %"]:
+        return "0,0 %"
+    return text
 
 
 def als_zahl(wert):
@@ -40,33 +44,51 @@ def finde_firma(liste, ticker):
     return None
 
 
+def nach_woche(firma):
+    """Hilfsfunktion zum Sortieren nach der Wochenentwicklung."""
+    return firma["woche"]
+
+
 def finde_hinweise(rangliste, vorwoche):
-    """Sammelt Veränderungen, die einen zweiten Blick wert sind."""
-    hinweise = []
+    """Sammelt, was diese Woche auffällig war."""
+    sortiert = sorted(rangliste, key=nach_woche)
+    schwaechste = []
+    for firma in sortiert[:5]:
+        schwaechste.append(f"{firma['name']} ({als_prozent(firma['woche'])})")
+    staerkste = []
+    for firma in sortiert[-5:]:
+        staerkste.append(f"{firma['name']} ({als_prozent(firma['woche'])})")
+    staerkste.reverse()   # die stärkste Aktie soll vorne stehen
+
+    hinweise = [
+        "Am stärksten gegen den DAX: " + ", ".join(staerkste),
+        "Am schwächsten gegen den DAX: " + ", ".join(schwaechste),
+    ]
+
+    am_hoch = []
+    viel_handel = []
+    aufsteiger = []
+    absteiger = []
     for firma in rangliste:
-        name = firma["name"]
+        if firma["abstand_hoch"] == 0:
+            am_hoch.append(firma["name"])
+        if firma["volumen"] >= 2:
+            viel_handel.append(f"{firma['name']} ({als_zahl(firma['volumen'])}-mal so viel wie sonst)")
+
         vorher = finde_firma(vorwoche, firma["ticker"])
-        if vorher is None:
-            continue
+        if vorher is not None and firma["rang"] <= 10 and vorher["rang"] > 10:
+            aufsteiger.append(firma["name"])
+        if vorher is not None and firma["rang"] > 10 and vorher["rang"] <= 10:
+            absteiger.append(firma["name"])
 
-        if firma["rang"] <= 10 and vorher["rang"] > 10:
-            hinweise.append(f"{name} ist neu in den Top 10 (vorher Rang {vorher['rang']}).")
-        if firma["rang"] > 10 and vorher["rang"] <= 10:
-            hinweise.append(f"{name} ist aus den Top 10 gefallen (jetzt Rang {firma['rang']}).")
-
-        if firma["geschaeftsjahr"] != vorher["geschaeftsjahr"]:
-            hinweise.append(
-                f"{name} hat neue Geschäftszahlen. "
-                f"Marge {als_prozent(vorher['marge'])} → {als_prozent(firma['marge'])}, "
-                f"Verschuldung {als_zahl(vorher['verschuldung'])} → {als_zahl(firma['verschuldung'])}."
-            )
-        elif firma["ev_ebit"] != UNENDLICH and vorher["ev_ebit"] != UNENDLICH and vorher["ev_ebit"] > 0:
-            veraenderung = firma["ev_ebit"] / vorher["ev_ebit"] - 1
-            if veraenderung <= -0.10 and firma["qualitaet"] >= 60:
-                hinweise.append(
-                    f"{name} ist eine gute Firma und seit dem letzten Lauf "
-                    f"{als_prozent(-veraenderung)} günstiger bewertet."
-                )
+    if len(am_hoch) > 0:
+        hinweise.append("Auf dem höchsten Stand seit einem Jahr: " + ", ".join(am_hoch))
+    if len(viel_handel) > 0:
+        hinweise.append("Ungewöhnlich viel gehandelt: " + ", ".join(viel_handel))
+    if len(aufsteiger) > 0:
+        hinweise.append("Neu in den Top 10: " + ", ".join(aufsteiger))
+    if len(absteiger) > 0:
+        hinweise.append("Nicht mehr in den Top 10: " + ", ".join(absteiger))
     return hinweise
 
 
@@ -104,8 +126,8 @@ def schreibe_pfeil(rang, rang_vorher):
 
 def schreibe_tabelle(rangliste, vorwoche):
     """Baut die HTML-Tabelle mit einer Zeile pro Firma."""
-    ueberschriften = ["Rang", "Firma", "Kurs", "Note", "Kapital-<br>rendite", "Marge", "Wachstum",
-                      "Verschul-<br>dung", "Bewertung", "Bewertung<br>Vorwoche"]
+    ueberschriften = ["Rang", "Firma", "Kurs", "Note", "Woche<br>gegen DAX", "Abstand<br>Jahreshoch",
+                      "Abstand<br>200 Tage", "Volumen", "Bewertung", "Bewertung<br>Vorwoche"]
     html = '<div class="breit"><table><tr>'
     for ueberschrift in ueberschriften:
         html += f"<th>{ueberschrift}</th>"
@@ -126,10 +148,10 @@ def schreibe_tabelle(rangliste, vorwoche):
         html += f"<td><b>{escape(firma['name'])}</b><br><small>{escape(firma['branche'])}</small></td>"
         html += f"<td>{kurs}</td>"
         html += f"<td><b>{firma['note']:.0f}</b></td>"
-        html += f"<td>{als_prozent(firma['roce'])}</td>"
-        html += f"<td>{als_prozent(firma['marge'])}</td>"
-        html += f"<td>{als_prozent(firma['wachstum'])}</td>"
-        html += f"<td>{als_zahl(firma['verschuldung'])}</td>"
+        html += f"<td>{als_prozent(firma['woche'])}</td>"
+        html += f"<td>{als_prozent(firma['abstand_hoch'])}</td>"
+        html += f"<td>{als_prozent(firma['abstand_200'])}</td>"
+        html += f"<td>{als_zahl(firma['volumen'])}</td>"
         html += f"<td>{als_zahl(firma['ev_ebit'])}</td>"
         html += f"<td>{alte_bewertung}</td>"
         html += "</tr>"
@@ -143,22 +165,17 @@ def schreibe_bericht(laeufe, fehlende_firmen):
 
     if len(laeufe) == 1:
         vorwoche = []
-        hinweis_text = "<p>Das ist der erste Lauf. Veränderungen erscheinen ab dem nächsten Bericht.</p>"
         dax_text = "<p>Der Vergleich mit dem DAX startet mit dem zweiten Lauf.</p>"
     else:
         vorwoche = laeufe[-2]
-        hinweise = finde_hinweise(rangliste, vorwoche)
-        if len(hinweise) == 0:
-            hinweis_text = "<p>Keine auffälligen Veränderungen seit dem letzten Lauf.</p>"
-        else:
-            hinweis_text = "<ul>"
-            for hinweis in hinweise:
-                hinweis_text += f"<li>{escape(hinweis)}</li>"
-            hinweis_text += "</ul>"
-
         top10, dax = vergleiche_mit_dax(laeufe)
         start = laeufe[0][0]["datum"]
         dax_text = f"<p>Seit {start}: Top 10 <b>{als_prozent(top10)}</b>, DAX <b>{als_prozent(dax)}</b>.</p>"
+
+    hinweis_text = "<ul>"
+    for hinweis in finde_hinweise(rangliste, vorwoche):
+        hinweis_text += f"<li>{escape(hinweis)}</li>"
+    hinweis_text += "</ul>"
 
     fehlt_text = ""
     if len(fehlende_firmen) > 0:
@@ -168,8 +185,8 @@ def schreibe_bericht(laeufe, fehlende_firmen):
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Aktien-Screener {datum}</title><style>{STIL}</style></head><body>
 <h1>Aktien-Screener vom {datum}</h1>
-<p>{len(rangliste)} Firmen aus DAX und MDAX, verglichen mit ihrer Branche.</p>
-<h2>Was hat sich verändert?</h2>{hinweis_text}
+<p>{len(rangliste)} Firmen aus DAX und MDAX mit fünf Wochenkennzahlen.</p>
+<h2>Auffällig diese Woche</h2>{hinweis_text}
 <h2>Top 10 gegen DAX</h2>{dax_text}
 <h2>Rangliste</h2>{schreibe_tabelle(rangliste, vorwoche)}
 <div class="klein"><h2>So liest du die Tabelle</h2>

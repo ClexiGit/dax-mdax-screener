@@ -6,113 +6,92 @@ import pandas as pd
 import yfinance as yf
 
 
-def lies_wert(tabelle, zeile, jahr):
-    """Liest eine Zahl aus einem Geschäftsbericht. Fehlt sie, kommt None zurück."""
-    if zeile not in tabelle.index:
-        return None
-    zahl = tabelle.loc[zeile, jahr]
-    if pd.isna(zahl):
-        return None
-    return float(zahl)
+def werte_kurse_aus(tabelle):
+    """Macht aus den Tageskursen eines Jahres die Werte, die wir für die Kennzahlen brauchen."""
+    tabelle = tabelle.dropna(subset=["Close"])
+    if len(tabelle) < 200:
+        raise ValueError("weniger als 200 Börsentage vorhanden")
 
-
-def lies_jahr(guv, bilanz, jahr):
-    """Liest die Zahlen eines Geschäftsjahrs. Fehlt eine davon, kommt None zurück."""
-    ebit = lies_wert(guv, "Operating Income", jahr)
-    if ebit is None:
-        ebit = lies_wert(guv, "Total Operating Income As Reported", jahr)
-    abschreibungen = lies_wert(guv, "Reconciled Depreciation", jahr)
-    bilanzsumme = lies_wert(bilanz, "Total Assets", jahr)
-    kurzfristige_schulden = lies_wert(bilanz, "Current Liabilities", jahr)
-
-    if None in [ebit, abschreibungen, bilanzsumme, kurzfristige_schulden]:
-        return None
-
-    minderheiten = lies_wert(bilanz, "Minority Interest", jahr)
-    if minderheiten is None:
-        minderheiten = 0
+    kurse = tabelle["Close"]         # Schlusskurse, der neueste steht hinten
+    volumen = tabelle["Volume"]      # gehandelte Aktien pro Tag
+    vor_einer_woche = tabelle.index[-1] - pd.Timedelta(days=7)
 
     return {
-        "ebit": ebit,
-        "ebitda": ebit + abschreibungen,
-        "bilanzsumme": bilanzsumme,
-        "kurzfristige_schulden": kurzfristige_schulden,
-        "minderheiten": minderheiten,
+        "kurs": float(kurse.iloc[-1]),
+        "kurs_vorwoche": float(kurse[kurse.index <= vor_einer_woche].iloc[-1]),
+        "jahreshoch": float(kurse.max()),
+        "durchschnitt_200": float(kurse.iloc[-200:].mean()),
+        "volumen_woche": float(volumen.iloc[-5:].mean()),
+        "volumen_jahr": float(volumen.mean()),
     }
 
 
-def finde_neuestes_jahr(guv, bilanz):
-    """Sucht das neueste Jahr mit vollständigen Zahlen. Neue Jahre sind bei Yahoo oft lückenhaft."""
-    for jahr in guv.columns:   # das neueste Jahr steht vorne
-        if jahr in bilanz.columns and lies_jahr(guv, bilanz, jahr) is not None:
-            return jahr
-    raise ValueError("kein vollständiges Geschäftsjahr")
+def hole_kurse(ticker):
+    """Holt die Tageskurse des letzten Jahres.
 
-
-def lies_umsaetze(guv, neuestes_jahr):
-    """Liest bis zu vier Jahresumsätze, der neueste steht vorne.
-
-    Yahoo hat zwei Zeilen für den Umsatz, und manchmal ist eine davon falsch
-    (Schaeffler 2025: 23 Millionen statt 23 Milliarden). Deshalb zählt der größere Wert.
+    auto_adjust rechnet Dividenden heraus. Sonst sähe der Tag der Auszahlung wie ein Kursverlust aus.
     """
-    umsaetze = []
-    for jahr in guv.columns:
-        if jahr > neuestes_jahr or len(umsaetze) == 4:
-            continue
-        gefunden = []
-        for zeile in ["Total Revenue", "Operating Revenue"]:
-            umsatz = lies_wert(guv, zeile, jahr)
-            if umsatz is not None:
-                gefunden.append(umsatz)
-        if len(gefunden) > 0:
-            umsaetze.append(max(gefunden))
-        elif jahr == neuestes_jahr:
-            raise ValueError("aktueller Umsatz fehlt")
-    return umsaetze
+    tabelle = yf.Ticker(ticker).history(period="1y", auto_adjust=True)
+    return werte_kurse_aus(tabelle)
 
 
-def hole_letzten_kurs(ticker):
-    """Letzter Schlusskurs, zum Beispiel für den DAX oder einen Wechselkurs."""
-    kurse = yf.Ticker(ticker).history(period="5d")["Close"].dropna()
+def lies_neuesten_wert(tabelle, zeile):
+    """Neueste vorhandene Zahl aus einem Geschäftsbericht. Fehlt sie, kommt None zurück."""
+    if zeile not in tabelle.index:
+        return None
+    werte = tabelle.loc[zeile].dropna()   # das neueste Jahr steht vorne
+    if len(werte) == 0:
+        return None
+    return float(werte.iloc[0])
+
+
+def lies_gewinn(guv):
+    """Operativer Gewinn aus dem neuesten Jahresabschluss. Die Zeile heißt bei Yahoo nicht immer gleich."""
+    for jahr in guv.columns:   # das neueste Jahr steht vorne
+        for zeile in ["Operating Income", "Total Operating Income As Reported"]:
+            if zeile in guv.index and pd.notna(guv.loc[zeile, jahr]):
+                return float(guv.loc[zeile, jahr])
+    raise ValueError("Gewinn fehlt")
+
+
+def hole_wechselkurs(waehrung):
+    """Wie viel Euro ist eine Einheit der Währung wert?"""
+    kurse = yf.Ticker(waehrung + "EUR=X").history(period="5d")["Close"].dropna()
     return float(kurse.iloc[-1])
 
 
 def hole_firma(ticker):
     """Holt alle Zahlen einer Firma in Euro."""
+    zahlen = hole_kurse(ticker)
     aktie = yf.Ticker(ticker)
     info = aktie.info
-    guv = aktie.income_stmt        # Gewinn- und Verlustrechnung
     bilanz = aktie.balance_sheet
 
-    jahr = finde_neuestes_jahr(guv, bilanz)
-    zahlen = lies_jahr(guv, bilanz, jahr)
-    zahlen["umsaetze"] = lies_umsaetze(guv, jahr)
+    ebit = lies_gewinn(aktie.income_stmt)
 
-    # Schulden und Bargeld kommen aus der Übersicht, weil sie in der Bilanz
-    # bei manchen Firmen fehlen (zum Beispiel bei E.ON).
     if info.get("totalDebt") is None or info.get("totalCash") is None:
         raise ValueError("Schulden oder Bargeld fehlen")
-    zahlen["schulden"] = info["totalDebt"]
-    zahlen["bargeld"] = info["totalCash"]
+
+    minderheiten = lies_neuesten_wert(bilanz, "Minority Interest")
+    if minderheiten is None:
+        minderheiten = 0
 
     # Manche Firmen berichten in Dollar, zum Beispiel Qiagen.
     waehrung = info.get("financialCurrency", "EUR")
-    if waehrung != "EUR":
-        wechselkurs = hole_letzten_kurs(waehrung + "EUR=X")
-        for name in zahlen:
-            if name == "umsaetze":
-                zahlen[name] = [umsatz * wechselkurs for umsatz in zahlen[name]]
-            else:
-                zahlen[name] = zahlen[name] * wechselkurs
+    if waehrung == "EUR":
+        wechselkurs = 1
+    else:
+        wechselkurs = hole_wechselkurs(waehrung)
 
-    # Kurs und Börsenwert sind schon in Euro.
-    zahlen["kurs"] = info["currentPrice"]
+    zahlen["ebit"] = ebit * wechselkurs
+    zahlen["schulden"] = info["totalDebt"] * wechselkurs
+    zahlen["bargeld"] = info["totalCash"] * wechselkurs
+    zahlen["minderheiten"] = minderheiten * wechselkurs
+
+    # Der Börsenwert ist schon in Euro. Fehlt er, rechnen wir ihn selbst aus.
     zahlen["boersenwert"] = info.get("marketCap")
     if zahlen["boersenwert"] is None:
-        anzahl_aktien = bilanz.loc["Ordinary Shares Number"].dropna().iloc[0]
-        zahlen["boersenwert"] = zahlen["kurs"] * float(anzahl_aktien)
-
-    zahlen["geschaeftsjahr"] = str(jahr.date())
+        zahlen["boersenwert"] = zahlen["kurs"] * lies_neuesten_wert(bilanz, "Ordinary Shares Number")
     return zahlen
 
 

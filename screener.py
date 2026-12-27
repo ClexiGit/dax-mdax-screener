@@ -14,13 +14,13 @@ from email.message import EmailMessage
 import pandas as pd
 
 from bericht import schreibe_bericht
-from daten import hole_firma_mit_geduld, hole_letzten_kurs
+from daten import hole_firma_mit_geduld, hole_kurse
 from kennzahlen import berechne_kennzahlen, erstelle_rangliste
 
 VERLAUF = "daten/verlauf.csv"
 
 
-def lade_firmen():
+def lade_firmen(dax):
     """Lädt die Zahlen aller Firmen und berechnet ihre Kennzahlen."""
     firmen = pd.read_csv("firmen.csv").to_dict("records")   # eine Liste mit einem Dictionary pro Firma
     geladen = []
@@ -29,9 +29,7 @@ def lade_firmen():
         try:
             zahlen = hole_firma_mit_geduld(firma["ticker"])
             firma["kurs"] = zahlen["kurs"]
-            firma["boersenwert"] = zahlen["boersenwert"]
-            firma["geschaeftsjahr"] = zahlen["geschaeftsjahr"]
-            firma.update(berechne_kennzahlen(zahlen))
+            firma.update(berechne_kennzahlen(zahlen, dax))
             geladen.append(firma)
             print("ok   ", firma["name"])
         except Exception as fehler:   # eine fehlerhafte Firma soll nicht alles stoppen
@@ -92,16 +90,16 @@ def main():
     heute = str(date.today())
 
     # 1. Daten laden
-    firmen, fehlend = lade_firmen()
+    dax = hole_kurse("^GDAXI")
+    firmen, fehlend = lade_firmen(dax)
     if len(fehlend) > 0.2 * (len(firmen) + len(fehlend)):
         sys.exit("Zu viele Firmen fehlen. Abbruch, nichts gespeichert.")
 
     # 2. Rangliste erstellen
     rangliste = erstelle_rangliste(firmen)
-    dax = hole_letzten_kurs("^GDAXI")
     for firma in rangliste:
         firma["datum"] = heute
-        firma["dax"] = dax
+        firma["dax"] = dax["kurs"]
 
     # 3. Zu den früheren Ranglisten speichern
     laeufe = lade_verlauf(VERLAUF, heute)

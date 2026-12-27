@@ -1,81 +1,75 @@
-"""Rechnet die fünf Kennzahlen aus und erstellt die Rangliste."""
+"""Rechnet die fünf Wochenkennzahlen aus und erstellt die Rangliste."""
 
 UNENDLICH = float("inf")   # steht für "schlechter geht es nicht"
 
-KENNZAHLEN = ["roce", "marge", "wachstum", "verschuldung", "ev_ebit"]
+# Diese vier Kennzahlen zählen für die Note. Das Volumen zählt nicht mit, weil
+# viel Handel sowohl eine gute als auch eine schlechte Nachricht bedeuten kann.
+NOTEN_KENNZAHLEN = ["woche", "abstand_hoch", "abstand_200", "ev_ebit"]
 
-# Bei diesen Kennzahlen ist ein niedriger Wert gut, bei allen anderen ein hoher.
-NIEDRIG_IST_GUT = ["verschuldung", "ev_ebit"]
 
+def berechne_kennzahlen(zahlen, dax):
+    """Berechnet aus den Zahlen einer Firma und des DAX die fünf Kennzahlen."""
+    kurs = zahlen["kurs"]
 
-def berechne_kennzahlen(zahlen):
-    """Berechnet aus den Geschäftszahlen einer Firma die fünf Kennzahlen."""
-    umsaetze = zahlen["umsaetze"]   # das neueste Jahr steht vorne
-    ebit = zahlen["ebit"]
-    ebitda = zahlen["ebitda"]
-    nettoschulden = zahlen["schulden"] - zahlen["bargeld"]
+    # 1. Woche: Wie viel besser oder schlechter als der DAX lief die Aktie?
+    veraenderung_aktie = kurs / zahlen["kurs_vorwoche"] - 1
+    veraenderung_dax = dax["kurs"] / dax["kurs_vorwoche"] - 1
+    woche = veraenderung_aktie - veraenderung_dax
 
-    # 1. Kapitalrendite: Gewinn geteilt durch das eingesetzte Kapital
-    kapital = zahlen["bilanzsumme"] - zahlen["kurzfristige_schulden"]
-    roce = ebit / kapital
+    # 2. Abstand zum Jahreshoch: 0 % heißt, die Aktie steht genau auf dem Hoch
+    abstand_hoch = kurs / zahlen["jahreshoch"] - 1
 
-    # 2. Marge: Was bleibt von einem Euro Umsatz übrig?
-    marge = ebit / umsaetze[0]
+    # 3. Abstand zur 200-Tage-Linie: Über null zeigt der längere Trend nach oben
+    abstand_200 = kurs / zahlen["durchschnitt_200"] - 1
 
-    # Mehr als 100 % ist unmöglich, dann stimmen die Daten nicht.
-    if abs(roce) > 1 or abs(marge) > 1:
-        raise ValueError("unplausible Zahlen")
+    # 4. Volumen: 2,0 heißt, die Aktie wurde doppelt so viel gehandelt wie sonst
+    volumen = zahlen["volumen_woche"] / zahlen["volumen_jahr"]
 
-    # 3. Wachstum: durchschnittliches Umsatzplus pro Jahr
-    jahre = len(umsaetze) - 1
-    if jahre == 0:
-        raise ValueError("nur ein Umsatzjahr vorhanden")
-    wachstum = (umsaetze[0] / umsaetze[-1]) ** (1 / jahre) - 1
-
-    # 4. Verschuldung: Wie viele Jahresgewinne (EBITDA) kostet es, die Schulden zu tilgen?
-    if nettoschulden <= 0:
-        verschuldung = 0.0          # mehr Bargeld als Schulden
-    elif ebitda <= 0:
-        verschuldung = UNENDLICH    # Schulden, aber kein Gewinn
+    # 5. Bewertung: Preis der ganzen Firma geteilt durch den Jahresgewinn
+    firmenwert = zahlen["boersenwert"] + zahlen["schulden"] - zahlen["bargeld"] + zahlen["minderheiten"]
+    if zahlen["ebit"] <= 0:
+        ev_ebit = UNENDLICH   # eine Firma mit Verlust gilt nie als günstig
     else:
-        verschuldung = nettoschulden / ebitda
-
-    # 5. Bewertung: Preis der ganzen Firma geteilt durch den Gewinn
-    firmenwert = zahlen["boersenwert"] + nettoschulden + zahlen["minderheiten"]
-    if ebit <= 0:
-        ev_ebit = UNENDLICH         # eine Firma mit Verlust gilt nie als günstig
-    else:
-        ev_ebit = firmenwert / ebit
+        ev_ebit = firmenwert / zahlen["ebit"]
 
     return {
-        "roce": roce,
-        "marge": marge,
-        "wachstum": wachstum,
-        "verschuldung": verschuldung,
+        "woche": woche,
+        "abstand_hoch": abstand_hoch,
+        "abstand_200": abstand_200,
+        "volumen": volumen,
         "ev_ebit": ev_ebit,
     }
 
 
-def berechne_punkte(firma, branche, kennzahl):
-    """Vergibt 0 bis 100 Punkte: Welchen Anteil der Branche schlägt die Firma?
+def berechne_punkte(firma, gruppe, kennzahl):
+    """Vergibt 0 bis 100 Punkte: Welchen Anteil der Gruppe schlägt die Firma?
 
     Die beste Firma bekommt 100 Punkte, die schlechteste 0. Ein Gleichstand zählt halb.
     """
-    if len(branche) == 1:
+    if len(gruppe) == 1:
         return 50   # kein Vergleich möglich
 
     geschlagen = 0
-    for andere in branche:
+    for andere in gruppe:
         if andere["ticker"] == firma["ticker"]:
             continue
         if andere[kennzahl] == firma[kennzahl]:
             geschlagen += 0.5
-        elif kennzahl in NIEDRIG_IST_GUT and firma[kennzahl] < andere[kennzahl]:
-            geschlagen += 1
-        elif kennzahl not in NIEDRIG_IST_GUT and firma[kennzahl] > andere[kennzahl]:
-            geschlagen += 1
+        elif kennzahl == "ev_ebit" and firma[kennzahl] < andere[kennzahl]:
+            geschlagen += 1   # bei der Bewertung ist ein niedriger Wert gut
+        elif kennzahl != "ev_ebit" and firma[kennzahl] > andere[kennzahl]:
+            geschlagen += 1   # bei allen anderen ist ein hoher Wert gut
 
-    return geschlagen / (len(branche) - 1) * 100
+    return geschlagen / (len(gruppe) - 1) * 100
+
+
+def finde_branche(firma, firmen):
+    """Sucht alle Firmen, die zur selben Branche gehören."""
+    branche = []
+    for andere in firmen:
+        if andere["branche"] == firma["branche"]:
+            branche.append(andere)
+    return branche
 
 
 def sortierung(firma):
@@ -86,22 +80,19 @@ def sortierung(firma):
 def erstelle_rangliste(firmen):
     """Berechnet für jede Firma Punkte, Note und Rang."""
     for firma in firmen:
-        # Alle Firmen derselben Branche heraussuchen
-        branche = []
-        for andere in firmen:
-            if andere["branche"] == firma["branche"]:
-                branche.append(andere)
+        summe = 0
+        for kennzahl in NOTEN_KENNZAHLEN:
+            # Kurse kann man über alle Firmen vergleichen, die Bewertung nur in der Branche.
+            if kennzahl == "ev_ebit":
+                gruppe = finde_branche(firma, firmen)
+            else:
+                gruppe = firmen
+            punkte = berechne_punkte(firma, gruppe, kennzahl)
+            firma["punkte_" + kennzahl] = punkte
+            summe += punkte
 
-        for kennzahl in KENNZAHLEN:
-            firma["punkte_" + kennzahl] = berechne_punkte(firma, branche, kennzahl)
-
-        firma["qualitaet"] = (firma["punkte_roce"] + firma["punkte_marge"] + firma["punkte_wachstum"]) / 3
-        firma["soliditaet"] = firma["punkte_verschuldung"]
-        firma["preis"] = firma["punkte_ev_ebit"]
-
-        # Die Gewichte sind eine Annahme: Qualität zählt am meisten.
-        note = 0.5 * firma["qualitaet"] + 0.2 * firma["soliditaet"] + 0.3 * firma["preis"]
-        firma["note"] = round(note, 2)
+        # Die Note ist der Durchschnitt, alle vier Kennzahlen zählen gleich viel.
+        firma["note"] = round(summe / len(NOTEN_KENNZAHLEN), 2)
 
     rangliste = sorted(firmen, key=sortierung)
     rang = 1
